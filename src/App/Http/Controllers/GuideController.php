@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\View;
+use Kolydart\Laravel\App\Support\AuditLogger;
 use Kolydart\Laravel\App\Support\Guide\GuidePage;
 use Kolydart\Laravel\App\Support\Guide\GuideRenderer;
 use Kolydart\Laravel\App\Support\Guide\GuideRepository;
@@ -59,6 +60,10 @@ class GuideController extends Controller
             fn (string $path): string => route($this->routeName('asset'), ['path' => $path]),
             fn (string $target): string => route($this->routeName('show'), ['slug' => $target]),
         );
+
+        if (config('kolydart.guide.audit', false)) {
+            AuditLogger::record('view', null, GuidePage::class, ['slug' => $page->slug]);
+        }
 
         return view('kolydart::guide.show', [
             'page' => $page,

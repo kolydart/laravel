@@ -101,6 +101,10 @@ The index takes `?q=`. Matching ignores case, accents and final sigma (`εγγρ
 
 A hidden page answers 404, the same as a missing one, so its existence is not disclosed. Its images (`images/<slug>/…`) answer the same way.
 
+## Audit log
+
+Off by default. With `'audit' => true` in the `guide` block, showing a page writes a `view` entry (`subject_type` `GuidePage`, no `subject_id`, `{"slug": …}`), for a signed-in user, once per user, page and day. Hidden, missing and refused pages are not recorded; neither are the index and the images. Add the key to a published config explicitly: the package reads it with a default of `false`. See [`audit-log.md`](audit-log.md).
+
 ## Testing
 
 The package tests the controller directly (`tests/App/Http/Controllers/GuideControllerTest.php`): 403 without the gate, 404 for a missing or hidden page, path traversal, null bytes, the images of a hidden page reached through `..`, `./` or upper case, and `?q[]=`. What only the application has stays the application's to test:

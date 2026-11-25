@@ -14,6 +14,21 @@ return [
          * null => no check, preserving the behaviour of earlier versions.
          */
         'view_ability' => null,
+
+        /**
+         * The audit log model written by \Kolydart\Laravel\App\Support\AuditLogger
+         * (explicit `view` / `bitstream` / `export` entries from controllers).
+         *
+         * A class name is used on its own, and must be an Eloquent model: a
+         * typo or a non-model throws InvalidArgumentException rather than
+         * falling back to another class.
+         *
+         * null => App\Models\AuditLog, else App\AuditLog. If neither exists,
+         * nothing is written and a warning is logged. Read with an explicit
+         * default: mergeConfigFrom() merges only the top level, so a published
+         * config may lack this key. See src/docs/audit-log.md.
+         */
+        'model' => null,
     ],
 
     /**
@@ -86,6 +101,15 @@ return [
          * which is the single method `allows(Media $media): bool`.
          */
         'access' => \Kolydart\Laravel\App\Support\MediaAccess::class,
+
+        /**
+         * Record a `bitstream` audit entry when the original file is served
+         * (`media` route only, never the conversions), for a signed-in user,
+         * once per user, file and day. Off by default. Read with an explicit
+         * `false` default, so a published config without this key stays off.
+         * See src/docs/audit-log.md.
+         */
+        'audit' => false,
     ],
 
     /**
@@ -113,6 +137,14 @@ return [
          * null => those pages are shown to nobody.
          */
         'admin_gate' => null,
+
+        /**
+         * Record a `view` audit entry when a page is shown (`show` only, not
+         * the index or the images), for a signed-in user, once per user, page
+         * and day. Off by default. Read with an explicit `false` default, so a
+         * published config without this key stays off. See src/docs/audit-log.md.
+         */
+        'audit' => false,
 
         'routes' => [
             'middleware' => ['web', 'auth'],

@@ -4,8 +4,11 @@ namespace Kolydart\Laravel\Tests\App\Http\Controllers;
 
 use Illuminate\Auth\Access\Gate;
 use Illuminate\Config\Repository;
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
 use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Foundation\Application;
@@ -15,8 +18,10 @@ use Illuminate\Routing\ResponseFactory;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\View\View;
 use Kolydart\Laravel\App\Http\Controllers\GuideController;
+use Kolydart\Laravel\App\Support\Guide\GuidePage;
 use Kolydart\Laravel\App\Support\Guide\GuideRenderer;
 use Kolydart\Laravel\App\Support\Guide\GuideRepository;
+use Kolydart\Laravel\Tests\Support\AuditLogFixture;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -89,6 +94,7 @@ class GuideControllerTest extends TestCase
         Facade::clearResolvedInstances();
         Facade::setFacadeApplication(null);
         Container::setInstance(null);
+        Model::unsetConnectionResolver();
         Mockery::close();
 
         $this->removeDirectory($this->dir);
@@ -237,6 +243,82 @@ class GuideControllerTest extends TestCase
         file_put_contents($this->dir.'/broken.md', "no front matter\n");
 
         $this->assertSame(200, $this->statusOf(fn () => $this->controller()->asset('visible/a.png')));
+    }
+
+    /**
+     * A signed-in user, an in-memory `audit_logs` table and a fixture model
+     * outside `App\`, for the tests of the `kolydart.guide.audit` flag.
+     */
+    private function withAuditLog(?bool $flag): void
+    {
+        $auth = Mockery::mock(AuthFactory::class);
+        $auth->shouldReceive('user')->andReturn(new \stdClass);
+        $auth->shouldReceive('id')->andReturn(1);
+        $this->app->instance(AuthFactory::class, $auth);
+        $this->app->instance('request', Request::create('/', 'GET'));
+
+        config(['kolydart.audit_log.model' => AuditLogFixture::class]);
+
+        if ($flag !== null) {
+            config(['kolydart.guide.audit' => $flag]);
+        }
+
+        $capsule = new Capsule($this->app);
+        $capsule->addConnection(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
+        $capsule->setAsGlobal();
+        $capsule->bootEloquent();
+        $capsule->schema()->create('audit_logs', function ($table) {
+            $table->increments('id');
+            $table->string('description');
+            $table->unsignedInteger('subject_id')->nullable();
+            $table->string('subject_type')->nullable();
+            $table->unsignedInteger('user_id')->nullable();
+            $table->text('properties')->nullable();
+            $table->string('host', 46)->nullable();
+            $table->timestamps();
+        });
+    }
+
+    #[Test]
+    public function with_the_audit_flag_on_a_page_view_is_recorded_once(): void
+    {
+        $this->withAuditLog(true);
+
+        $this->controller()->show('visible');
+        $this->controller()->show('visible');
+
+        $this->assertSame(1, AuditLogFixture::count());
+
+        $row = AuditLogFixture::first();
+
+        $this->assertSame('view', $row->description);
+        $this->assertSame(GuidePage::class, $row->subject_type);
+        $this->assertNull($row->subject_id);
+        $this->assertSame(['slug' => 'visible'], $row->properties);
+    }
+
+    #[Test]
+    public function without_the_audit_flag_a_page_view_is_not_recorded(): void
+    {
+        // The key is absent, as in a published config from before the flag existed.
+        $this->withAuditLog(null);
+
+        $this->controller()->show('visible');
+
+        $this->assertSame(0, AuditLogFixture::count());
+    }
+
+    #[Test]
+    public function a_refused_or_missing_page_is_not_recorded_even_with_the_flag_on(): void
+    {
+        $this->withAuditLog(true);
+
+        $this->statusOf(fn () => $this->controller()->show('hidden'));
+        $this->statusOf(fn () => $this->controller()->show('missing'));
+        $this->abilities = [];
+        $this->statusOf(fn () => $this->controller()->show('visible'));
+
+        $this->assertSame(0, AuditLogFixture::count());
     }
 
     #[Test]

@@ -3,6 +3,7 @@
 namespace Kolydart\Laravel\App\Http\Controllers;
 
 use Illuminate\Routing\Controller;
+use Kolydart\Laravel\App\Support\AuditLogger;
 use Kolydart\Laravel\App\Support\MediaAccessContract;
 use Spatie\MediaLibrary\MediaCollections\Exceptions\InvalidConversion;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -77,6 +78,11 @@ class MediaController extends Controller
         // never tells an unauthorised caller whether the file exists.
         $path = $media->getPath();
         abort_unless(is_file($path), Response::HTTP_NOT_FOUND);
+
+        // Only the original counts as a download: conversions are previews.
+        if (config('kolydart.media.audit', false)) {
+            AuditLogger::record('bitstream', $media);
+        }
 
         return $this->serve($path, $media->mime_type, $media->file_name);
     }

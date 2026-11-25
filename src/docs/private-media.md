@@ -64,6 +64,10 @@ Being listed is necessary but not sufficient: **the disk the files actually sit 
 
 Everything not named in `public_collections` is addressed through the protected route **whatever disk it currently sits on**. That is what lets the disk move last: links keep working while the files are still on the old disk, so the route and the migration can ship in either order.
 
+### Audit log
+
+`'audit' => true` in the `media` block writes a `bitstream` entry (with the file's `file_name`) when the original is served, for a signed-in user, once per user, file and day. It comes after the gate and the `is_file` check, so a refused or missing file leaves nothing; conversions are never recorded. Off by default, and read with a default of `false`, so a published config without the key stays off. A `<video>` or `<audio>` element requests the file as soon as the page opens, so that too records a `bitstream`. See [`audit-log.md`](audit-log.md).
+
 ## Four things that go wrong
 
 **The conversions are half the file.** Moving an original to a private disk while its `thumb` stays behind protects nothing: a 120px preview of an identity document is still the document. This is why `media.conversion` exists and why it asks the same question the original does.

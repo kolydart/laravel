@@ -22,6 +22,7 @@ A collection of Laravel helper classes including ordered pivot relationships fun
   - [Migration from Manual Implementation](#migration-from-manual-implementation)
 - [Private Media](#private-media)
 - [In-app Guide](#in-app-guide)
+- [Audit entries from controllers](#audit-entries-from-controllers)
 - [Additional Components](#additional-components)
 - [Testing Helpers](#testing-helpers)
   - [`InteractsWithDatatables`](#interactswithdatatables)
@@ -781,6 +782,10 @@ User documentation kept in the repository as Markdown files with YAML front matt
 ```
 
 Because `mergeConfigFrom()` merges only the top level, an application with a published `config/kolydart.php` must repeat every key of the block. Page contract, setup and tests: [`src/docs/guide.md`](src/docs/guide.md).
+
+## Audit entries from controllers
+
+`AuditLogger::record('view' | 'bitstream' | 'export', $model)` writes one audit entry for a signed-in user, once per user, subject and day, for the cases `Auditable` cannot see because no model event fires: a page shown, a file served, an export downloaded. The package's own guide and media routes call it behind `kolydart.guide.audit` and `kolydart.media.audit` (both `false` by default). Model lookup, once-a-day rule and the flags: [`src/docs/audit-log.md`](src/docs/audit-log.md).
 
 ## Additional Components
 
