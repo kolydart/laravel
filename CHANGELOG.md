@@ -59,6 +59,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) lo
 
 ### Added
 
+- **`HasPivotQualifier`**, a trait for custom pivot models without an `id` whose pairs may have several rows with different qualifiers (`role` by default, another column through `qualifierColumn()`). Laravel saves and deletes such a row by its two foreign keys only, which changes or deletes the other rows of the pair too; the trait adds the qualifier, with its original value, to the `WHERE` clause. Add it after updating the package, because it needs the `auditedSyncRoledPivot()` fix below. See `README.md`, "Pivot rows with a qualifier".
 - **`AuditLogger::record()`, and audit entries for guide pages and served files.** One call that writes a `view`, `bitstream` or `export` entry for a signed-in user, once per user, subject and day, for controllers that have no model event to hang it on (`Auditable` is unchanged). The package's own routes use it behind two flags, both `false` by default: `kolydart.guide.audit` (`view` of a guide page) and `kolydart.media.audit` (`bitstream` of an original file, not of conversions). The model is `kolydart.audit_log.model`, else `App\Models\AuditLog`, else `App\AuditLog`. Read with an explicit default, so a published config without the new keys keeps working. See `src/docs/audit-log.md`.
 - **`form-fields-size` opt-out.** A form with `data-fields-size="off"` is now skipped by `<x-kolydart::form-fields-size />`: no `row mx-3` on the form, no column class on its direct `div.form-group` children. Every other form behaves as before, so existing views need no change. The anonymous view `components/form-fields-size.blade.php` (a CSS `max-width: 60%` rule) is removed: the class component of the same name always took precedence, so it was never rendered.
 - **In-app guide** (`kolydart.guide`, off by default). Markdown pages with YAML front matter, read from `docs/guide/` on every request and shown inside the application's layout: index with accent-insensitive search, one page per `<slug>.md`, images served behind the same gate (and hidden with their page), headings with GitHub-style ids so `#fragment` links written against an editor preview work in the application. Extracted from an application's guide, without its application-specific parts. Needs `symfony/yaml`, which the package only suggests; enabling the guide without it fails at boot with a message naming the package. Its UI strings are the first loaded through `loadTranslationsFrom()`, from `src/Resources/translations/{el,en}` (namespace `kolydart::`); the older `src/Resources/Lang/{El,En}/Gw.php` classes are not translation files and stay as they are. See `src/docs/guide.md`.
@@ -160,6 +161,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) lo
 
 ### Fixed
 
+- `HasAuditedRelations::auditedSyncRoledPivot()` lost removals and reorders when one call removed rows of different roles. Each removal added its `wherePivot()` to the same relation object, so after the first one the rows of any other role were neither deleted nor reordered, while the audit log recorded their removal. Every removal now uses a new relation object. **Custom pivot models without an `id` and without `HasPivotQualifier`:** removals that were silently skipped now run, and Laravel 13 (seen in 13.24 and 13.44.1) deletes every row of the pair, including a role that was meant to stay. Laravel 10.50.2 and 11.45.0 delete with direct SQL and keep the other roles; Laravel 12 was not tested. Add the trait to these models in the same release.
 - `V3\PgAuditLog` called `route_exists()`, a helper the package never defines,
   producing a fatal error on any audit row whose subject is a `Media` record
   with a resolvable model. Now uses `Route::has()`, as the V6 variant does.
@@ -212,6 +214,9 @@ in ways that can surface as new 403s or as differently seeded permissions.
 5. **Audit `properties` no longer contain `password`.** Existing rows are
    untouched; consider purging historical entries that captured a password
    change on a model whose `$hidden` omitted the column.
+6. **Role pivots synced with `auditedSyncRoledPivot()`.** If the relation uses a
+   custom pivot model whose table has no `id`, and a pair may have several
+   roles, add `HasPivotQualifier` to the model together with this update.
 
 If you previously relied on pivot-side `Auditable` to record relation
 events, see the **Audited Relations → Migration guide** section in

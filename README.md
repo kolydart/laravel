@@ -152,6 +152,33 @@ Each method is wrapped in a transaction so that pivot mutation and audit write s
 
 The audit `description` is `relation_attach`, `relation_detach`, or `relation_update`, and `subject_type` / `subject_id` always point to the parent model.
 
+### Pivot rows with a qualifier
+
+The same pair may have several rows that differ only in a qualifier, for example a person who is both author and editor of an item. Laravel saves and deletes a custom pivot model without an `id` by its two foreign keys only, so removing or updating one of these rows also removes or updates the others. Add `HasPivotQualifier` to the pivot model to put the qualifier, with its original value, in the `WHERE` clause:
+
+```php
+use Illuminate\Database\Eloquent\Relations\Pivot;
+use Kolydart\Laravel\App\Traits\HasPivotQualifier;
+
+class AgentItem extends Pivot
+{
+    use HasPivotQualifier;
+
+    // Only when the column is not `role`:
+    protected function qualifierColumn(): string
+    {
+        return 'relation';
+    }
+}
+```
+
+- The relation must load the column: `->using(AgentItem::class)->withPivot('role', 'order')`. A pivot loaded without it falls back to the two foreign keys: saving another column, or deleting the pivot, affects every row of the pair. Setting the qualifier on such a pivot and then saving, deleting or refreshing it throws a `LogicException`, because the row it came from is unknown.
+- `updateExistingPivot($id, […])` updates only the first row it finds for the pair; add `wherePivot('role', …)` to choose the row.
+- A row whose `id` is loaded is found by its `id`, as in Laravel.
+- Order of adoption: update the package first, then add the trait. With an older `auditedSyncRoledPivot()`, the trait makes the removal of both roles of a record leave one of them in the table.
+- Release both together: until a pivot model without `id` has the trait, removing one role of a record with `auditedSyncRoledPivot()` also deletes its other roles, where Laravel deletes through the pivot model (next point).
+- Laravel versions differ in `wherePivot(…)->detach($id)` on a custom pivot model. 13.24 and 13.44.1 delete through the model, so without the trait every row of the pair is deleted. 10.50.2 and 11.45.0 run direct SQL that keeps the other roles; Laravel 12 was not tested. Saving or deleting a loaded pivot needs the trait in every version.
+
 ### Important: do not use `Auditable` on pivot models
 
 The recommended strategy is **parent-side audits only**. Pivot models (those extending `Illuminate\Database\Eloquent\Relations\Pivot`) should **not** use `Auditable`. Otherwise, a single `attach()`/`detach()` produces two audit entries: one parent-side (from `HasAuditedRelations`) and one pivot-side (from the pivot's `Auditable`).

@@ -41,6 +41,9 @@ use Kolydart\Laravel\App\Support\OrderedPivotSync;
  * 2026-06-02 (Φ1.5)
  * - CHANGE: wrap όλα τα audited mutating methods σε transaction
  *   (getConnection()->transaction(...)) για ατομικότητα pivot mutation + audit write.
+ * 2026-12-03
+ * - FIX: auditedSyncRoledPivot() — νέο relation object σε κάθε detach, ώστε να
+ *   αφαιρούνται μαζί γραμμές με διαφορετικούς ρόλους.
  */
 trait HasAuditedRelations
 {
@@ -267,7 +270,9 @@ trait HasAuditedRelations
             // Detach (id,role) pairs absent from desired
             foreach ($cur->diffKeys($des) as $key => $_) {
                 [$id, $role] = explode(':', $key, 2);
-                $rel->wherePivot($roleAttribute, $role)->detach((int) $id);
+                // New relation object each time: wherePivot() filters stay on the object
+                // and would also apply to the next removal and to the reorder below.
+                $this->resolveAuditedRelation($relation)->wherePivot($roleAttribute, $role)->detach((int) $id);
                 $this->writeRelationAudit('detach', $relation, $rel, (int) $id, [$roleAttribute => $role]);
                 $detached[] = (int) $id;
             }
